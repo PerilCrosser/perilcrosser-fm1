@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PERILCROSSER: The manual</title>
+<meta name="description" content="The manual for PERILCROSSER, a firmware for the M-VAVE FM-1.">
+<style>
+/* paper and ink: warm white paper, ink-blue type, vermilion for what is played, mustard for asides; a shade of the
+   paper for code and callouts (CTL-1's; a firmware may restyle its site) */
+:root {
+  --paper: #fbf8f1; --sheet: #efe9dc; --rule: #ddd4c2; --ink: #1e2b5a; --muted: #5d6585;
+  --hot: #e5482e; --hot-t: #f8d3c9; --cool: #d9a21b; --cool-t: #f5e4b8;
+  --hot-ink: #c23a22;                                 /* the vermilion as text: 4.5:1 on the paper */
+  color-scheme: light;
+}
+body {
+  background: var(--paper); color: var(--ink); margin: 0;
+  font: 400 17px/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif;
+  padding-inline: 16px; padding-block: 32px 64px;
+}
+main { max-width: 46rem; margin: 0 auto; }
+.page > .site { max-width: 46rem; margin-inline: auto; }
+main:focus { outline: none; }
+h1, h2, h3 { font-family: inherit; text-wrap: balance; line-height: 1.2; }
+h1 { font-size: 2.2rem; font-weight: 700; margin: 0 0 .4rem; letter-spacing: .02em; }
+h2 { font-size: 1.3rem; font-weight: 700; margin: 3rem 0 .8rem; padding-top: .8rem; border-top: 2px solid var(--ink); }
+h2 .num { color: var(--hot); margin-right: .5em; font-variant-numeric: tabular-nums; }
+h3 { font-size: 1.1rem; font-weight: 700; margin: 2rem 0 .5rem; }
+p, li { max-width: 65ch; }
+p { margin: 0 0 1rem; }
+ul, ol { padding-left: 1.3rem; margin: 0 0 1rem; }
+li { margin: .2rem 0; }
+li::marker { color: var(--hot); }
+strong { font-weight: 700; }
+a { color: var(--ink); text-decoration-color: var(--hot); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+a:hover { background: var(--hot-t); }
+:focus-visible { outline: 3px solid var(--hot-ink); outline-offset: 2px; }
+.skip { position: absolute; left: 16px; top: -100px; background: var(--ink); color: var(--paper); padding: 8px 14px; border-radius: 0 0 6px 6px; z-index: 1; }
+.skip:focus { top: 0; }
+code, pre { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86em; }
+code { background: var(--sheet); padding: .08em .35em; border-radius: 3px; }
+pre { background: var(--sheet); border-radius: 6px; padding: 14px 16px; overflow-x: auto; line-height: 1.45; margin: 0 0 1.2rem; }
+pre code { background: none; padding: 0; font-size: inherit; }
+hr { display: none; }
+.table { overflow-x: auto; margin: 0 0 1.3rem; }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .7rem .45rem 0; border-bottom: 1px solid var(--rule); }
+th { font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: .78rem; color: var(--muted); border-bottom: 2px solid var(--ink); }
+td:first-child { white-space: nowrap; }
+.lede { margin-bottom: 1.6rem; }
+.status { background: var(--sheet); border-radius: 6px; padding: 12px 16px; }
+.status p { margin: 0; }
+.site { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1.2rem; margin: 0 0 1.6rem; padding-bottom: .5rem; border-bottom: 2px solid var(--ink); }
+.site .home { font-size: 1.1rem; font-weight: 700; letter-spacing: .04em; color: var(--ink); text-decoration: none; }
+.site .home:hover { color: var(--hot-ink); background: none; }
+.site nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: .92rem; }
+.site nav a { color: var(--ink); text-underline-offset: 3px; }
+.site nav a[aria-current] { text-decoration: none; color: var(--hot-ink); }
+a.home { color: inherit; text-decoration: none; }
+a.home:hover { background: none; color: var(--hot-ink); }
+main > a.home { display: inline-block; font-size: .9rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 .4rem; }
+.callout { border-left: 4px solid var(--cool); background: var(--cool-t); padding: 10px 16px; margin: 0 0 1.2rem; max-width: 65ch; border-radius: 0 6px 6px 0; }
+.callout p { margin: 0; }
+details { background: var(--sheet); border-radius: 6px; padding: 0 16px; margin: 0 0 1.2rem; }
+details > summary { cursor: pointer; padding: 10px 0; }
+details[open] > summary { margin-bottom: .4rem; }
+details > :last-child { margin-bottom: 1rem; }
+.swatch { display: inline-block; width: .7em; height: .7em; margin-right: .4em; vertical-align: .02em; }
+nav.contents ol { columns: 2 14rem; column-gap: 2rem; padding-left: 1.3rem; }
+.figs { display: flex; flex-wrap: wrap; gap: 20px; margin: .4rem 0 1.6rem; }
+figure { margin: 0; flex: 0 1 auto; }
+figure img { display: block; max-width: 100%; height: auto; }
+figure.shot img { width: 300px; image-rendering: pixelated; border-radius: 4px; box-shadow: 0 0 0 1px var(--rule); }
+figure.wide { flex-basis: 100%; }
+figure.wide img { width: 100%; }
+figcaption { color: var(--muted); font-size: .88rem; margin-top: .4rem; max-width: 300px; }
+figure.wide figcaption { max-width: none; }
+nav.contents li { break-inside: avoid; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#content">Skip to content</a>
+<div class="page">
+<main id="content" tabindex="-1">
+<a class="home" href="../">PERILCROSSER</a>
+<h1>The manual</h1>
+<p>PERILCROSSER turns the M-VAVE FM-1 into a piano practice keyboard: scales, arpeggios and the left hand's chord progressions, written as a score on the little screen, with the keys under your hand lit and every note judged as you play it. One hand at a time — that is the whole design.</p>
+<div class="figs"><figure class="shot"><img src="img/front.png" alt="The practice screen: the staff, the fingering, the keys lit under the cursor" loading="lazy"><figcaption>The practice screen</figcaption></figure></div>
+<hr>
+<nav class="contents" aria-label="Contents"><h2 id="contents">Contents</h2>
+<ol><li><a href="#s1">Install</a></li><li><a href="#s2">The five pages</a></li><li><a href="#s3">The four levels of help</a></li><li><a href="#s4">The judge — what green, red and amber mean</a></li><li><a href="#s5">The metronome and the tempo ladder</a></li><li><a href="#s6">MY OWN — your own progression</a></li><li><a href="#s7">Chord ID</a></li><li><a href="#s8">The sound, GLO, REC and SAVE</a></li><li><a href="#s9">Troubleshooting</a></li></ol>
+</nav>
+<hr>
+<h2 id="s1"><span class="num">1</span>Install</h2>
+<p><strong>Try it first:</strong> <a href="https://emu.perilcrosser.com/">the emulator</a> runs the same code in the browser, with sound, played with the mouse, a touch screen or the computer keyboard.</p>
+<p><strong>Install from the browser:</strong> in Chrome or Edge, connect the FM-1 by USB, open the <a href="install/">installer</a> and press Install. The browser asks once to allow MIDI: allow it. Do not unplug the cable while it writes.</p>
+<p><strong>Install from a terminal:</strong> download the <code>.fwsc</code> from the site's <code>firmware/</code> directory, then <code>python3 base/tools/fm1_install.py perilcrosser-&lt;version&gt;.fwsc</code>.</p>
+<p><strong>Back to the stock firmware:</strong> the installer's last section writes M-VAVE's own firmware back. Both FM-1 flash chips (older <code>0x856014</code>, newer <code>0xB36014</code>) are supported. An FM-1 that does not start can be recovered — its bootloader is in ROM.</p>
+<hr>
+<h2 id="s2"><span class="num">2</span>The five pages</h2>
+<p>The leftmost encoder chooses the page; <strong>PLAY</strong> runs the exercise, <strong>STOP</strong> stops it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table: The five pages (Page, What it is)"><table><thead><tr><th>Page</th><th>What it is</th></tr></thead><tbody><tr><td><strong>Scales</strong></td><td>major, natural, harmonic and melodic minor, major and minor pentatonic — all twelve keys, four shapes (one octave, two octaves, two up, the four-octave climb), either hand. The four diatonic scales print their fingering on the noteheads.</td></tr><tr><td><strong>Arpeggios</strong></td><td>major, minor, maj7, dom7 and min7 — twelve roots, the root position and every inversion, one or two octaves, with the charts' fingers.</td></tr><tr><td><strong>Progressions</strong></td><td>eight standard left-hand turns (<code>I IV V I</code> … the canon, the Andalusian cadence, the circle of fifths) in three patterns: BLOCK (the chord struck), BROKEN 1 (<code>1-3-5-8</code>), BROKEN 2 (<code>1-5-8-10-8-5</code>). Each bar is labelled with its chord and degree — <code>Cmaj(I)</code>, <code>G7(V7)</code>.</td></tr><tr><td><strong>MY OWN</strong></td><td>the ninth progression, your own: eight bars of degrees you write (see 6).</td></tr><tr><td><strong>Chord ID</strong></td><td>a page that listens instead of teaching (see 7).</td></tr></tbody></table></div>
+<p>Every drill is a <strong>ring</strong>: the score holds one period and the staff draws it again and again, so the exercise runs until you press STOP — turn the key, the shape, the hand or the register while it runs and the new exercise starts from its first note with PLAY still on.</p>
+<hr>
+<h2 id="s3"><span class="num">3</span>The four levels of help</h2>
+<p>The same exercise, taken away piece by piece as your hand learns it.</p>
+<div class="table" tabindex="0" role="region" aria-label="Table: The four levels of help (Level, The lights, The staff)"><table><thead><tr><th>Level</th><th>The lights</th><th>The staff</th></tr></thead><tbody><tr><td><strong>GUIDE</strong></td><td>the expected note bright, the exercise's notes dim, the tonic in its colour</td><td>the fingering where the exercise has a chart, and a courtesy accidental where the key signature already implies it</td></tr><tr><td><strong>FRAME</strong></td><td>the same</td><td>the same fingering, and nothing else</td></tr><tr><td><strong>ANCHOR</strong></td><td>the tonic only</td><td>the staff as written</td></tr><tr><td><strong>BLIND</strong></td><td>nothing</td><td>the staff alone</td></tr></tbody></table></div>
+<p>The progression labels (<code>Cmaj(I)</code>) are gone at BLIND.</p>
+<hr>
+<h2 id="s4"><span class="num">4</span>The judge — what green, red and amber mean</h2>
+<ul><li>The step turns <strong>green</strong> when it is played.</li><li>It turns <strong>red</strong> while a wrong key is down.</li><li>The queue <strong>never moves on a wrong note</strong>: fix it and the exercise goes on.</li><li>A chord counts as a set and is coloured <strong>note by note</strong>: notes your hand holds are green, notes still owed stay <strong>amber</strong> — a chord you played wrong shows exactly which note is missing, and letting a note go takes its note back to amber.</li><li>A note two chords share may stay down.</li><li>A progression's chord waits for its bar: played early it is held, not counted, so a loop cannot be cleared in one breath.</li></ul>
+<div class="figs"><figure class="shot"><img src="img/judge.png" alt="The step just played is green, the wrong key&#x27;s note is red" loading="lazy"><figcaption>The judge at work</figcaption></figure></div>
+<hr>
+<h2 id="s5"><span class="num">5</span>The metronome and the tempo ladder</h2>
+<p>The metronome is 4/4 with the bar's first beat accented. Notes count only inside the beat's window; a missed beat is shown and the click carries on.</p>
+<p>The tempo is a ladder of <strong>seventeen gears from 60 to 600 notes a minute</strong>. The upper end is 150 in sixteenths — the top of the band conservatory students practise at (ABRSM's Grade 8 guide is 176). The green dwell and the queue's travel shrink with the beat, so a fast gear is a fast exercise, not a fast number.</p>
+<hr>
+<h2 id="s6"><span class="num">6</span>MY OWN — your own progression</h2>
+<p>On the SELECT list, past the eight standard turns, is <strong>MY OWN</strong>: a grid of eight bars.</p>
+<ul><li><strong>PRESET</strong> walks them; the HUD reads <code>MINE 3/8</code>.</li><li><strong>ALGORITHM</strong> writes the bar's degree 1..7; <strong>ARP</strong> is the mode for it, major or minor.</li><li>The score redraws as you write: <code>1452</code>, <code>1563</code> — whatever the tune in your head is, in the key you named.</li><li>Walk past the end and write an empty bar to extend the grid.</li></ul>
+<p><strong>OCT−/OCT+</strong> move a whole progression an octave: down to C2 for the left hand low, up across the two staves at middle C when it outgrows one.</p>
+<hr>
+<h2 id="s7"><span class="num">7</span>Chord ID</h2>
+<p>A fifth page that listens to your hands instead of teaching them. Hold C and G and it waits; add E and it says <code>Cmaj</code>; move E to the bass and it says <code>Cmaj/E</code>; add B and D and it says <code>Cmaj9</code>. Every press and release re-names the notes on the staff — triads, sevenths, extensions and slash chords. The naming rules are in <a href="https://github.com/perilcrosser/perilcrosser-fm1/blob/main/docs/CHORD_ID.md"><code>docs/CHORD_ID.md</code></a>.</p>
+<hr>
+<h2 id="s8"><span class="num">8</span>The sound, GLO, REC and SAVE</h2>
+<p>The practice tone has a piano's shape — a harmonic modulator, brightness falling before loudness, a decay the note owns, a knock on every strike. Eight voices, each note with its own envelope, under a soft limiter. No samples.</p>
+<ul><li><strong>GLO</strong> hands the playing to a digital piano over Bluetooth or USB: the drill goes on judging in silence, and the metronome's click is never muted. Practice at midnight.</li><li><strong>REC</strong> finds and connects a Bluetooth MIDI keyboard; the one you used last comes first.</li><li><strong>SAVE</strong> keeps your key, shape or pattern, tempo, help level and octave. It never keeps a score, because there is no score.</li></ul>
+<hr>
+<h2 id="s9"><span class="num">9</span>Troubleshooting</h2>
+<p><strong>No sound:</strong> check the volume and whether GLO has handed the sound to another instrument.</p>
+<p><strong>The installer doesn't find the FM-1:</strong> use Chrome or Edge, allow MIDI when asked, and close other programs using the FM-1's MIDI port.</p>
+<p><strong>The FM-1 doesn't start after an install:</strong> after two failed starts it waits in the chip's update mode. Put the stock firmware back with the installer's stock section or the Firmware Hub's rescue tool, then install again.</p>
+<p><strong>A save disappeared after a firmware change:</strong> make sure the firmware you installed accepts both flash chips (<code>0x856014</code> and <code>0xB36014</code>); PERILCROSSER does.</p>
+</main>
+</div>
+</body>
+</html>
