@@ -1,0 +1,9 @@
+theory1-fork/
+tools/assets/bravura/
+# build and tooling artifacts
+app/build/
+tools/__pycache__/
+__pycache__/
+# internal research and working docs — never enter the public tree (launch/AUDIT-PUBLIC-REPO.md)
+docs/ios-*.md
+docs/macos-dev-setup.md

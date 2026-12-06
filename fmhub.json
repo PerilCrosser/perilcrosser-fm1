@@ -1,0 +1,10 @@
+{
+  "what": "Piano practice on the FM-1: scales, arpeggios and left-hand progressions with printed fingering, an endless Scale Flow staff in nine patterns, a live Chord ID, key lights and a judge that teaches. Twelve keys, four shapes, four levels of help, a metronome to 600.",
+  "author": "PerilCrosser",
+  "kinds": ["other"],
+  "play": "https://emu.perilcrosser.com/",
+  "cheat": "https://perilcrosser.github.io/perilcrosser-fm1/cheatsheet/",
+  "image": "docs/img/card.png",
+  "color": "#4cd964",
+  "verify": "hub-14ad427a"
+}

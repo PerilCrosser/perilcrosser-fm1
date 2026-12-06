@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MPL-2.0
+# The screen reader's words (fm1-reader): the text on the screen <TAB> what to say. The note names, the key and the
+# state are read as they are written.
+# url: https://perilcrosser.github.io/perilcrosser-fm1/words/
+PERILCROSSER	peril crosser
+C MAJOR	see major
+WAIT	wait
+END	end
