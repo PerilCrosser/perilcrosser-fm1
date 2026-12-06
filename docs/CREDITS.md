@@ -1,0 +1,16 @@
+# Credits
+
+PERILCROSSER is written here. A few things came from elsewhere, and each is named so that no one has to guess later.
+
+| What | From | Licence | How it is used |
+|---|---|---|---|
+| `base/` - the platform: screen, input, sound, MIDI, storage, host simulator, browser emulator, installer | [fm1-base](https://github.com/charlesvestal/fm1-base) (Charles Vestal) on [felucca-bsp](https://github.com/hugelton/felucca-bsp) (Leo Kuroshita, Hügelton Instruments), as a submodule | MPL-2.0 (see `base/LICENSE`, `base/LICENSING.md`) | As it is: it is what an FM-1 firmware sits on |
+| The staff glyphs - treble and bass clefs, hollow and filled noteheads, stem, flat, natural, sharp, tie | **Bravura** 1.482, the SMuFL reference font, Copyright © 2015 Steinberg Media Technologies GmbH, with Reserved Font Name "Bravura" | SIL Open Font License 1.1 - `docs/licenses/OFL-1.1-Bravura.txt` | Only the shapes: `tools/make_glyphs.py` rasterises nine glyphs into `app/gen/glyphs.h`, which is this repository's own table (alpha, our own format). The font file is **not** in the repository and no font is linked into the firmware |
+| Ideas - the light guide's grammar, the tempo ladder, wait mode, a hybrid piano of CC0 samples and a modelled tail | THEORY-1 (this owner's earlier firmware) and fm1-piano | none needed: ideas, not code | Nothing is copied: the tables, the notation layout, the judge and the screens are written here (PLAN decision 5) |
+| The arpeggio fingerings - which finger takes which tone of a triad or a seventh, in the root position and in the inversions | the fingers the practice books print: *Baylor Piano Basics* (Michael Clark, Baylor University Libraries), appendices 5 and 6; the "Arpeggios Fingering Chart" of the West Virginia Music Teachers Association; piano.org's and musicteacherguide.com's arpeggio pages, which give the black-key positions note by note (Db 2 1 2 4, Eb and Ab 3 1 4 2 in the left hand, Bb 2 1 4 2 / 3 2 1 3); for the inversions, the same pages' and the American method books' one-pattern-per-quality charts (1st inversion right hand 1 2 4, left 5 4 2; 2nd inversion left 5 3 2) | facts, not text: no table, image or wording is copied from any of them | `app/drill.c`'s `ARP_R` / `ARP_L` (the root position, by pitch class, with the octave digits the black-key charts need) and `ARP_INV_R` / `ARP_INV_L` (the inverted positions, one row per quality) are this repository's own tables of those numbers (PLAN M3, M3.5; decisions 27 and 28). Where the books disagree - the second inversion's right hand is 1 2 4 in Alfred's line and 1 2 3 in the ABRSM-aligned sheets - the table takes 1 2 4 and says so |
+| The boot picture (the compass and the mark) | the owner's own artwork | the owner's | `app/gen/splash.h`, the panel's 208 x 208 picture, a derivative made by `tools/make_splash.py`; `docs/img/splash.png` is a frame of the panel showing it |
+| Samples, later (M4) | the Versilian Community Sample Library (VCSL) | CC0 | Not yet in the image; each sample's provenance will be recorded when it is |
+
+Font attribution, as the OFL asks: the glyph shapes in `app/gen/glyphs.h` come from Bravura by Steinberg Media
+Technologies GmbH, used under the SIL Open Font License 1.1; the table is not a font, is not sold, and carries the same
+licence for those shapes.

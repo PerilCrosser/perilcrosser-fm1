@@ -1,0 +1,19 @@
+PERILCROSSER
+Copyright 2026 PerilCrosser
+
+This firmware's own sources are MPL-2.0 (see LICENSE). It also includes or depends on
+material developed elsewhere, each under its own licence:
+
+- fm1-base — https://github.com/charlesvestal/fm1-base (MPL-2.0)
+  The FM-1 platform: build system, drivers, audio pipeline, installer and site tooling.
+  Vendored as the `base/` submodule.
+
+- felucca-bsp — https://github.com/hugelton/felucca-bsp (MPL-2.0)
+  JieLi AC79 board support, inside fm1-base (`base/bsp/`).
+
+- Bravura — https://bravura.rocks (SIL Open Font License 1.1), by Steinberg Media
+  Technologies GmbH. The staff notation glyphs, re-drawn as outlines for the 240x240
+  panel (tools/make_glyphs.py records the derivation).
+
+The M-VAVE FM-1 hardware, its SDK and the official firmware are M-VAVE's; this project
+is not affiliated with M-VAVE. M-VAVE and FM-1 are trademarks of their owners.
