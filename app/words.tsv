@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+# The screen reader's words (fm1-reader): the text on the screen <TAB> what to say. The note names, the key and the
+# state are read as they are written.
+# url: https://perilcrosser.github.io/perilcrosser-fm1/words/
+PERILCROSSER	peril crosser
+C MAJOR	see major
+WAIT	wait
+END	end
+# The 27-scale catalog's HUD words (2026-12-10): the reader says the drill's name, whose scale part is the HUD's
+# short word, so every appended scale gets a pronunciation. The keys are the short words exactly as drawn.
+DORIAN	dorian
+PHRYGIAN	phrygian
+LYDIAN	lydian
+MIXOLYDIAN	mixolydian
+LOCRIAN	locrian
+BLUES	blues
+MAJ BLUES	major blues
+BEBOP DOM	bebop dominant
+BEBOP MAJ	bebop major
+LYDIAN DOM	lydian dominant
+ALTERED	altered
+WHOLE TONE	whole tone
+DIM H-W	diminished half whole
+DIM W-H	diminished whole half
+PHRYG DOM	phrygian dominant
+DOUBLE HARM	double harmonic
+HUNG MIN	hungarian minor
+HIRAJOSHI	hira joshi
+IN SEN	in sen
+EGYPTIAN	egyptian
+CHINESE ZHI	chinese zhee

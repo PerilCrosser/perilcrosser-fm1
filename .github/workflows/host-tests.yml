@@ -1,0 +1,44 @@
+name: host-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    # a build (7 s) + a suite (1.2 s) + the checkers: ten minutes is five times the cold run
+    timeout-minutes: 10
+    # a new push to the same branch cancels the old run - PR branches move, push runs on main do not
+    concurrency:
+      group: host-tests-${{ github.event.pull_request && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+      cancel-in-progress: true
+    steps:
+      # submodules: recursive brings the pinned base/ (fm1-base) - the default checkout leaves it an
+      # empty dir, and build.py lives there (the first two runs died on exactly that)
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # base/tools/gen_font.py (upstream) re-runs on every build and needs PIL: the distro package,
+      # no PyPI dependency, no PEP 668 break-system-packages. The index must be refreshed first -
+      # a stale runner image 404'd the .deb against its mirror (run 44507328923)
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil
+      # sh, not bash: the script's shebang is #!/bin/sh and the dev loop runs it with sh too - a
+      # bashism must fail here where it will actually hurt, with the same interpreter
+      - run: sh tests/run.sh
+      # the standalone contract (PR 1): every case tagged `# @case ID standalone` must run on its own,
+      # in a fresh host process (a fresh flash). The default step above already fails on a standalone
+      # failure; this step re-runs it cheaply (~0.2 s - the build is reused, one fresh process per tagged
+      # case) so the failure stands in its own step, each case's .wav/.png/.raw evidence kept in
+      # app/build/test/_case/<name>/ for the artifact upload below.
+      - run: sh tests/run.sh --verify-standalone
+      # the .png/.raw/.wav evidence of a failure, which run.sh wipes between runs - name it per run
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output-${{ github.run_number }}-${{ github.run_attempt }}
+          path: app/build/test/

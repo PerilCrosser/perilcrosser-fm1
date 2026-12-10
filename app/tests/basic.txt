@@ -1,0 +1,2555 @@
+# PERILCROSSER M2/M3 in the host simulator: tools/dev.sh --host, then
+#   app/build/host/perilcrosser_host app/tests/basic.txt app/build/test [--case ID | --until-case ID]
+# The shell, the scale drill, the arpeggio drill, the judge, the lights, the record and the Bluetooth keyboard.
+# Shots: menu.png, drill.png (stopped at the first step), green.png (a note played right), wrong.png (a wrong key),
+# loop.png (the scale wrapped to its next period), octave.png (the left hand one octave up), left.png (the left hand
+# in the bass clef), arp.png (an arpeggio at its first note), arp_db.png (Db's, the black-key chart), arp_1st.png (a
+# first inversion), arp_loop.png (its round wrapped).
+#
+# One session, many cases. A line `# @case ID` names the block that follows it (the next such line ends it, or the end
+# of the file). The whole file runs as one session - a block may lean on what the block before it left - but a case
+# that wants to be runnable alone owns its state: it starts with `reboot` (the app's RAM as the device's boot leaves
+# it) and then says what it needs in absolute terms - `set root 0`, `set speed 16`, `set metro 1` - rather than turning
+# a knob through whatever value a previous block left. Cases written that way (ring-seam, play-continuity) run in
+# twenty milliseconds and fail where the bug is instead of three blocks later:
+#
+#   tools/dev.sh --host --case ring-seam          one case, from a reboot
+#   tools/dev.sh --host --until-case progs-broken1   the script up to the end of that case
+#
+# `# @case ID standalone` tags a case that owns its state. `--verify-standalone` runs every tagged case in
+# a fresh host process (a fresh, empty flash), and the contract is fail-closed: `--case` refuses an
+# untagged ID, and the CI step checks that each tagged case stands on its own.
+#
+# A knob's relative turn (`turn K3 16`) still reads naturally inside a block that has spelled out its starting point;
+# `set` is for the starting point itself.
+wait 600
+expect screen 0                           # the boot picture is the platform's; the first frame is the menu (0.5.27)
+expect menu 0
+expect live 4                             # the buttons that do something here glow: SEL, SAVE, REC, GLO
+shot menu.png
+selftest
+expect selftest 0
+# @case boot-menu
+# the shell: SELECT moves, SEL enters, HOME comes back
+# and a turn of the knob is one panel write: the menu is three bands, and the head and the foot - which do not change -
+# are painted once, when the screen is entered - the browser paints every transfer it receives, so a fill a turn is a
+# flash (0.5.14)
+turn SELECT 1
+wait 40
+expect menu 1
+expect menu_writes 1                      # (one panel write a turn: the list, with no clear and no second draw)
+turn SELECT -1
+wait 40
+expect menu 0
+expect menu_writes 1
+tap SEL
+wait 300
+expect screen 1
+expect live 10                            # the drill's own: SEL SAVE REC GLO PLAY HOME SEQ ENV OCT- OCT+
+expect notes 14                         # a tonic, up to it and back to the second degree: each turn one strike
+expect scale 0
+expect root 0
+expect hand 0
+expect help 0
+expect kb 0
+# @case scales-shapes
+# A knob can turn more than a notch between two frames (the device reports the detents it has), and the value is their
+# sum: a fast turn and a slow one land on the same gear, and a reverse turn off the bottom wraps to the top instead of
+# leaving the setting outside its table. "spin" is the one-frame form of "turn".
+spin SELECT -7
+wait 50
+expect scale 20                           # 0 - 7 = -7, wrapped to the twenty-first scale
+spin SELECT 7
+wait 50
+expect scale 0
+spin K4 -5
+wait 50
+expect help 3                             # 0 - 5 = -1, wrapped to the fourth help level
+spin K4 5
+wait 50
+expect help 0
+# K2's state sits in the top row's middle; two octaves from C3 fill both staves (below middle C on the bass,
+# from it up on the treble) instead of asking for room it does not have
+turn K2 1
+wait 50
+expect shape 1
+expect notes 28
+tap OCT-
+wait 100
+expect oct -1
+expect staff 2
+expect stf 1
+shot split.png
+tap OCT+
+wait 100
+turn K2 1
+wait 50
+expect shape 2
+turn K2 1
+wait 50
+expect shape 3
+turn K2 1
+wait 50
+expect shape 0
+expect notes 14
+# it stands at the first step, stopped: nothing moves until PLAY
+expect paused 1
+expect pos 0
+expect settled 1
+tapkey 7
+wait 100
+expect step 0
+shot drill.png
+press PLAY
+wait 20
+expect paused 0
+expect play 2                            # the press lights it at once, and it blinks on while the queue runs
+release PLAY
+wait 550
+expect play 0                            # half a second later it is dark, then lit again: it is going (0.5.24)
+# a key played right turns the step green and the queue moves on (the metronome is off until its windows are tested)
+key 7 down
+wait 40
+key 7 up
+wait 400
+expect step 1
+shot green.png
+# a wrong key is an error, and the step stays where it is
+tapkey 0
+wait 100
+expect step 1
+expect mark 2                            # the step under the cursor is red; practice is not counted
+shot wrong.png
+tapkey 9
+wait 400
+# the rest of the round: E F G A B C, then down to the tonic
+tapkey 11
+wait 300
+tapkey 12
+wait 300
+tapkey 14
+wait 300
+tapkey 16
+wait 300
+tapkey 18
+wait 300
+tapkey 19
+wait 300
+tapkey 18
+wait 300
+tapkey 16
+wait 300
+tapkey 14
+wait 300
+tapkey 12
+wait 300
+tapkey 11
+wait 300
+tapkey 9
+wait 500
+expect done 0                            # a scale never ends: the descent turns and the ring takes it on
+expect loop 1
+expect step 0                            # the cursor is back on the tonic the next period begins with
+expect goal 14                           # the queue goes on into the next period, it does not jump back to slot 0
+expect paused 0
+shot loop.png
+# @case scales-play
+# PLAY stops the ring, and PLAY goes on with it: the score never runs out
+tap PLAY
+wait 100
+expect paused 1
+expect play 1                            # at rest its steady glow, the step down from the blink's lit half
+tap PLAY
+wait 100
+expect paused 0
+expect step 0
+# the register's frame, on C major: C4 sits on the upper staff of two; C3 on the lower; C2 on the bass staff
+# with its two ledger lines below; C5 on the treble with its ledger lines above
+expect staff 2
+expect stf 0
+expect cl 0
+tap OCT-
+wait 100
+expect oct -1
+expect staff 2
+expect cl 1
+expect stf 1
+shot octave_c3.png
+tap OCT-
+wait 100
+expect oct -2
+expect staff 2
+expect cl 1
+expect stf 1
+shot octave_c2.png
+tap OCT+
+wait 100
+tap OCT+
+wait 100
+tap OCT+ 
+wait 100
+expect oct 1
+expect staff 2
+expect cl 0
+expect stf 0
+shot octave_c5.png
+tap OCT-
+wait 100
+expect oct 0
+# the settings: K1 the key, K2 the shape, K3 the speed, K4 the help, ALGORITHM the hand, SELECT the scale
+turn K1 2
+wait 50
+expect root 2
+turn K3 2
+wait 50
+expect speed 2
+expect step 0
+turn K4 1
+wait 50
+expect help 1
+turn ALGO 1
+wait 50
+expect hand 1
+# the hand is the fingering: the notes and their staff do not move with it
+expect staff 2
+expect cl 0
+expect stf 0
+turn SELECT 1
+wait 50
+expect scale 1
+# the mode changes at the key it stands on: D major's SELECT is D minor, not its relative B minor. A key is K1's
+# alone, so the tonic stays D4 and the signature follows it
+expect root 2
+expect first 62
+expect cl 0
+expect stf 0
+# the sweep of all 27 scales never moves the key: the tonic stays D4 through the church modes,
+# the blues, the bebop and symmetric scales and the world scales alike
+turn SELECT 1
+wait 50
+expect scale 2
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 3
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 4
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 5
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 6
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 7
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 8
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 9
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 10
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 11
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 12
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 13
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 14
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 15
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 16
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 17
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 18
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 19
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 20
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 21
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 22
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 23
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 24
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 25
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 26
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 0
+expect first 62
+turn SELECT 1
+wait 50
+expect scale 1                           # back to D minor for the round below
+expect first 62
+# the black-key group prints its own chart (the report: F# major showed a six-sharp signature and no finger at all).
+# Here in the left hand, where F# major's chart starts on 4
+turn SELECT -1
+wait 50
+expect scale 0
+turn K1 4                                # the majors' circle from D: A, E, B, F#
+wait 50
+expect root 6
+expect first 54                          # F#3, the tonic nearest middle C in this hand
+expect finger 4                          # 4 3 2 1 3 2 1 4, the chart the report found missing
+turn K1 -4
+wait 50
+turn SELECT 1
+wait 50
+expect root 2
+expect scale 1
+expect finger 5                          # back on D minor, where the script stood
+wait 1100
+shot left.png
+tap SAVE
+wait 50
+expect dirty 0
+# @case scales-save
+# SAVE keeps it across a power cycle
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect scale 1
+expect root 2
+expect hand 1
+expect speed 2
+expect help 1
+# PRESET seeks along the exercise, a note a notch
+turn PRESET 5
+wait 50
+expect step 5
+turn PRESET -2
+wait 50
+expect step 3
+# @case scales-register
+# OCT- brings D minor down to D3..D4: the clef turns bass, and the notes sit on the lower staff where their
+# ledger room is
+tap OCT-
+wait 100
+expect oct -1
+expect staff 2
+expect cl 1
+expect stf 1
+tap OCT-
+wait 100
+expect oct -2
+expect live 9                             # at the bottom of the range OCT- has nothing to do
+tap OCT+
+wait 100
+shot lower.png
+# and OCT+ takes it up: C5..C6's register, two treble staves, the notes above the upper one
+tap OCT+
+wait 100
+expect oct 0
+expect live 10
+tap OCT+
+wait 100
+expect oct 1
+expect cl 0
+expect stf 0
+wait 1100
+shot octave.png
+tap OCT-
+wait 100
+expect oct 0
+# HOME goes back to the shell
+tap HOME
+wait 100
+expect screen 0
+expect menu_writes 3                      # (the head, the list and the foot - once each)
+# @case metronome
+# With SEQ on the queue is still the player's - a missed window holds it and marks the step red - but a note that is
+# taken sends the queue on in the time that is left of the beat, so the next note's head is on the cursor at the
+# instant the next click sounds (decision 44). 120 a minute: a 500 ms beat, its window 125 ms.
+tap SEL
+wait 200
+expect screen 1
+tap SEQ
+wait 50
+expect metro 1
+turn K3 3                                # (the saved speed is 2: this lands on 5, 120 a minute)
+wait 50
+expect speed 5
+tap SEL                                   # the first note again, stopped
+wait 100
+expect step 0
+press PLAY
+wait 20
+release PLAY
+expect paused 0
+wait 600                                  # a beat: the first note has arrived at the cursor on the click
+expect settled 1
+expect step 0
+metro beat                                # a beat now, its window with it
+tapkey 9                                  # D4: the note the cursor asks for (D minor, its tonic nearest middle C)
+wait 60
+expect step 1                             # taken at once: the cursor moves, the queue is on its way
+wait 700
+expect settled 1
+expect pos 1000                           # and it has landed on the next note, in time for its click
+metro beat
+wait 600                                  # a beat nothing is played on: the queue holds, the step turns red
+expect step 1
+expect mark 2
+tap SEQ
+wait 50
+expect metro 0
+
+# @case recorder
+# REC: a press scans, a press connects the simulated keyboard, and its name is kept
+listen
+wait 100
+tap REC
+wait 50
+said BLUETOOTH SCANNING
+wait 800
+tap REC
+wait 600
+expect ble_dev 4
+tap REC
+wait 100
+expect ble_dev 0
+
+# the sound: a key makes the voice and, on the step's beat, the low tick under it
+wav voice.wav
+peakreset
+key 7 down
+wait 250
+wavstop
+key 7 up
+expect peak_db_min -40
+
+# @case arps
+# M3: the arpeggios. The same screen, the same judge and the same metronome; K2 keeps its meaning of how far, and the
+# fingers are the printed arpeggio charts' (a combination no chart prints carries no numbers)
+tap HOME
+wait 100
+expect screen 0
+turn SELECT 1
+wait 50
+expect menu 1
+tap SEL
+wait 300
+expect screen 1
+expect live 11                            # and ARP joins them in the arpeggio family
+expect kind 1
+expect chord 0
+turn K1 -2                               # the saved key was D: C, so the triad reads C E G
+wait 50
+expect root 0
+turn ALGO 1                              # the right hand, for its chart
+wait 50
+expect hand 0
+expect shape 0
+expect notes 6                           # C E G C up, then G E: the root is the seam's
+expect finger 1                          # the printed 1 2 3 5
+# @case arps-keys
+# K1 walks the keys the way the books do (PLAN 1.1 #26): a fifth up, not a semitone
+turn K1 1
+wait 50
+expect root 7                            # G, C's neighbour on the circle
+turn K1 6
+wait 50
+expect root 1                            # six notches on: Db, where the black-key group starts
+expect finger 2                          # its printed chart is 2 1 2 4, so the root takes 2
+wait 1100
+shot arp_db.png
+turn K1 -7
+wait 50
+expect root 0                            # back to C for the round below
+expect finger 1
+expect paused 1
+wait 1100
+shot arp.png
+press PLAY
+wait 20
+release PLAY
+key 7 down
+wait 40
+key 7 up
+wait 300
+expect step 1
+tapkey 11
+wait 300
+expect step 2
+tapkey 14
+wait 300
+expect step 3
+tapkey 19
+wait 300
+expect step 4
+tapkey 14
+wait 300
+tapkey 11
+wait 500
+expect done 0                            # the arpeggio is a ring too
+expect loop 1
+expect step 0                            # its root again, a period on
+shot arp_loop.png
+# a wrong key holds the step here too (the ring is still running)
+tapkey 9
+wait 100
+expect step 0
+expect mark 2                            # the wrong key colours the first step and holds it
+tap SEL
+wait 100
+expect step 0
+expect mark 0                            # the restart clears it
+expect paused 1
+# the metronome is the same machine in the arpeggio family: a note on its beat is taken, and the queue goes on
+tap SEQ
+wait 50
+expect metro 1
+press PLAY
+wait 20
+release PLAY
+wait 600
+expect step 0
+metro beat
+tapkey 7                                  # C4: the first note of the C major arpeggio
+wait 60
+expect step 1
+expect wrongsteps 0
+tap SEQ
+wait 50
+expect metro 0
+# K2 offers the arpeggio's two shapes only: "2 UP" and "RUN UP" would end on a bare root
+tap SEL
+wait 100
+turn K2 1
+wait 50
+expect shape 1
+expect notes 12                          # two octaves of the triad, up and back
+turn K2 1
+wait 50
+expect shape 0
+expect notes 6
+# @case arps-chords
+# SELECT walks the five chords, and their fingers are the books' or else none
+turn SELECT 1
+wait 50
+expect chord 1
+expect notes 6                           # the minor triad
+turn SELECT 1
+wait 50
+expect chord 2
+expect notes 8                           # maj7: four tones an octave
+expect finger 1                          # a seventh is one position on every root: 1 2 3 4 5
+turn SELECT 1
+wait 50
+expect chord 3
+expect notes 8
+expect finger 1                          # dom7: the same position
+turn SELECT 1
+wait 50
+expect chord 4
+expect finger 1                          # min7: and again, the span asks for it
+turn SELECT 1
+wait 50
+expect chord 0
+# ARP: the position - the root, the first inversion, the second, and home (a triad has three)
+tap ARP
+wait 50
+expect inv 1
+expect notes 6
+expect finger 1                          # E G C E: the thumb on E, 2 on G, 4 on C
+wait 1100
+shot arp_1st.png
+press PLAY
+wait 20
+release PLAY
+tapkey 11                                # E4
+wait 300
+expect step 1
+tapkey 14                                # G4
+wait 300
+tapkey 19                                # C5
+wait 300
+tapkey 23                                # E5, the turn
+wait 300
+expect step 4
+tapkey 19
+wait 300
+tapkey 14
+wait 500
+expect done 0                            # the inverted position rings as the root one does
+expect loop 1
+expect step 0                            # E4, the position's own bottom note
+tap ARP
+wait 50
+expect inv 2
+tap ARP
+wait 50
+expect inv 0                            # the third press comes home on a triad
+# a seventh has a fourth position, and a chord change keeps the one you are on
+turn SELECT 2
+wait 50
+expect chord 2
+expect inv 0
+tap ARP
+wait 50
+expect inv 1
+tap ARP
+wait 50
+expect inv 2
+tap ARP
+wait 50
+expect inv 3
+tap ARP
+wait 50
+expect inv 0
+turn SELECT 1                            # min7 -> major, keeping the root position
+wait 50
+expect chord 3
+turn SELECT 3
+wait 50
+expect chord 1
+turn SELECT 4
+wait 50
+expect chord 0
+# @case arps-save
+# SAVE keeps the arpeggio's settings, and the menu gives them back after a power cycle
+turn SELECT 3
+wait 50
+expect chord 3
+tap ARP
+wait 50
+expect inv 1
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+expect screen 0
+turn SELECT 1
+wait 50
+expect menu 1
+tap SEL
+wait 300
+expect screen 1
+expect kind 1
+expect chord 3
+expect inv 1
+expect root 0
+expect hand 0
+expect shape 0
+turn SELECT 1
+wait 50
+expect chord 4
+
+# @case judge-edges
+# The judge's edges (the stage review's findings, each with the test that would have caught it)
+tap HOME
+wait 100
+expect screen 0
+turn SELECT -1                           # the menu stands on ARPEGGIOS after the block above: back to SCALES
+wait 50
+expect menu 0
+tap SEL
+wait 300
+expect screen 1
+expect kind 0
+expect oct 0
+expect shape 0
+expect pos 0
+turn SELECT -1                           # back to C major, root C
+wait 50
+expect scale 0
+expect root 0
+# a piano of one's own is judged by pitch class: the right class in the wrong octave counts
+tap ENV
+wait 50
+expect kb 1
+press PLAY
+wait 20
+release PLAY
+tapkey 19                                # C5: a C, one octave above the exercise's own
+wait 400
+expect step 1
+tapkey 13                                # F#: not in C major
+wait 100
+expect mark 2
+tap ENV
+wait 50
+expect kb 0
+# an external keyboard lifts a key the second way too (0x90 with velocity 0). ENV set the judge to the FM-1's own
+# keys; a change of setting does not stop the drill, so it is still running and PLAY would stop it (0.5.32)
+midi 90 3C 64
+wait 400                                 # (the green dwell is 300 ms: the queue moves after it)
+expect step 1
+expect note 60
+midi 90 3C 00                            # velocity 0 is note-off's other spelling
+wait 100
+expect note -1
+expect paused 0                           # ENV's change did not stop the drill (0.5.32)
+# @case voice-glo
+# GLO: the FM-1's own voice, off for a piano of one's own. The judging and the metronome's click go on
+expect sound 1
+tap GLO
+wait 50
+expect sound 0
+key 9 down                               # D4: the step the drill waits for
+wait 100
+expect note -1                           # silent: the piano is the sound now
+key 9 up
+wait 400
+expect step 2                           # and the drill still took it
+tap GLO
+wait 50
+expect sound 1
+key 14 down                              # G4
+wait 100
+expect note 67                           # the FM-1 speaks again
+key 14 up
+wait 400
+# moving the octave under a held key must not strand a note
+key 7 down
+wait 100
+expect note 60
+tap OCT-                                 # the exercise and its keys move down; key 7 is still down
+wait 100
+expect oct -1
+key 7 up
+wait 100
+expect note -1                           # nothing left sounding
+tap OCT+
+wait 100
+expect oct 0
+# @case voice-poly
+# M4a: the voice is polyphonic. A chord sounds as its notes, not as the last key (the mono voice of M1-M3 kept one):
+# three keys of a C major triad, three voices, each on its own note. The samples are checked too, by
+# tools/audio_check.py in tools/dev.sh --host: a count of voices would still be right if the mixer summed silence.
+# (the drill has run on since ENV's change, 0.5.32 - these keys are the voice's, not the drill's, so stop it)
+tap PLAY
+wait 50
+expect paused 1
+expect voices 0
+master 4096                              # (the mixer's ceiling has to be reached to be seen: the pot is at half)
+key 7 down
+wait 40
+expect voices 1
+expect note 60
+key 11 down
+wait 40
+key 14 down
+wait 60
+expect voices 3
+expect note 67                           # the one struck last, as before
+expect voice0 60                         # and all three, ascending
+expect voice1 64
+expect voice2 67
+expect voice3 -1
+expect vdrop 0                           # (the ring took every event: nothing was dropped for want of room)
+expect cpu <15                           # the render's share of the audio budget, three voices (PLAN M4's bar)
+wav chord.wav
+wait 400
+wavstop
+key 11 up
+wait 60
+expect voices 2                          # a released key takes its own voice and no other
+expect voice0 60
+expect voice1 67
+key 7 up
+key 14 up
+wait 60
+expect voices 0
+# eight keys at once: every voice sounds, and the mixer's knee holds the sum under full scale - eight voices at 0.17
+# apiece would otherwise be 1.39 of it, past the 24-bit output the platform writes (the stage review's arithmetic)
+peakreset
+key 0 down
+key 2 down
+key 4 down
+key 5 down
+key 7 down
+key 9 down
+key 11 down
+key 14 down
+wait 300
+expect voices 8
+expect vdrop 0
+expect cpu <15
+expect peak_db_max -0.5                   # eight voices at 0.17 apiece would be 1.39 of full scale
+wav eight.wav
+wait 400
+wavstop
+key 16 down                              # a ninth key, and no ninth voice: the oldest one goes
+wait 60
+expect voices 8
+expect voice0 55                         # F3, the oldest, is the one stolen; G3 is the lowest now
+key 0 up
+key 2 up
+key 4 up
+key 5 up
+key 7 up
+key 9 up
+key 11 up
+key 14 up
+key 16 up
+wait 100
+expect voices 0
+# GLO takes a whole chord away at once (decision 41), including a note that was still in the ring when it was pressed
+key 7 down
+key 11 down
+wait 60
+expect voices 2
+tap GLO
+wait 60
+expect voices 0
+expect note -1
+expect sound 0
+key 7 up
+key 11 up
+tap GLO
+wait 60
+expect sound 1
+master 2048                              # (back to where the host starts)
+# a low register is judged by note: pressing the next note first must not take the step before it
+tap OCT-                                 # C3..C4: three of its notes fall outside MIDI 53..84, the old mask's edge
+wait 100
+expect oct -1
+press PLAY
+wait 20
+release PLAY
+tapkey 7                                 # C3
+wait 400
+expect step 1
+tapkey 9                                 # D3
+wait 400
+expect step 2
+tapkey 11                                # E3
+wait 400
+expect step 3
+tapkey 12                                # F3
+wait 400
+expect step 4
+tap OCT+                                 # back to C4, the exercise restarts
+wait 100
+expect oct 0
+# the metronome's beat, paused and resumed, must not paint the waiting step red (the drill runs on through the
+# change of register above, 0.5.32, so SEQ turns the click on under it)
+tap SEQ
+wait 50
+expect metro 1
+tap PLAY                                 # stop
+wait 50
+expect paused 1
+wait 800                                 # a beat and a half passes with the click off
+tap PLAY                                 # go on
+wait 100
+expect paused 0
+expect mark 0
+tap SEQ
+wait 50
+expect metro 0
+# an exercise the 27 keys cannot reach says so
+turn K2 1
+wait 50
+expect shape 1
+expect wide 1                            # two octaves of C reach C6, above the panel's G5
+turn K2 -1
+wait 50
+expect wide 0
+
+# @case progs
+# M5: the left hand's chord progressions. The third family, on the same screen, judged by the same §2 and carried by
+# the same metronome: K1 the key, K2 the pattern (BLOCK, BROKEN 1, BROKEN 2), ALGORITHM nothing, and the loop does not
+# end - it wraps, and the staff draws its period again.
+tap HOME
+wait 100
+expect screen 0
+turn SELECT 2                            # (the menu stands on SCALES) - to PROGRESSIONS
+wait 50
+expect menu 2
+tap SEL
+wait 300
+expect screen 1
+expect kind 2
+expect prog 0                            # I IV V I, the first thing every method book prints
+expect shape 0                           # K2 on BLOCK
+expect bars 4
+expect notes 4                           # one chord a bar
+expect tones 3                           # C3 E3 G3: a chord, not a note
+expect first 48
+expect live 10                           # no ARP, but the octave pair: a progression moves an octave either way
+expect bar 0
+expect finger 0                          # no book prints a fingering for a progression (decision 8)
+expect help 1                            # (the store's: the scale block saved GUIDE +1)
+expect labels 2                          # C(I), F(IV): the chord and its degree, clear of the notes
+wait 1100                                # (the last modal of the block above has to clear the band first)
+shot prog_guide.png
+fbdump label_guide.raw                   # (tools/label_check.py reads the two: ink at GUIDE, none at BLIND)
+turn K4 2                                # BLIND: the staff alone, the numerals gone
+wait 50
+expect help 3
+expect labels 0                          # BLIND: no labels
+shot prog_blind.png
+fbdump label_blind.raw
+turn K4 1
+wait 50
+expect help 0
+expect labels 2
+# @case progs-names
+# The named progressions: SELECT walks thirteen, and the box says which - the name the books give, over the numerals
+# the staff writes. Eight notches on from I IV V I is the canon.
+turn SELECT 8
+wait 50
+expect prog 8
+expect bars 8
+expect notes 8                           # BLOCK: the whole chord, a bar each, eight bars
+expect first 48                          # I: C, where the period starts
+expect tones 3                           # a triad a bar (the voicing may sit in any inversion)
+expect modal 2                           # CANON over I V vi iii IV I IV V
+shot prog_canon.png
+turn SELECT 4                            # four more: the circle of fifths
+wait 50
+expect prog 12
+expect bars 8
+expect notes 8
+expect first 48
+expect tones 3                           # the circle's seventh degree is a triad too; prog.c reads it as Bdim
+expect modal 2
+shot prog_circle.png
+turn SELECT 1                            # the player's own is the fourteenth, and it has no other name
+wait 50
+expect prog 13
+expect modal 1
+turn SELECT 1                            # (and round again to I IV V I)
+wait 50
+expect prog 0
+expect bars 4
+expect notes 4
+# the judge takes a chord as a set, and a note the chord before it already had is held, not struck again (§2)
+press PLAY
+wait 20
+release PLAY
+key 7 down                               # C3
+key 11 down                              # E3
+key 14 down                              # G3
+wait 400
+expect step 1                            # three keys are the chord: the step is taken, not the last key alone
+expect goal 4                            # and the queue heads for the next bar's first beat, not the next beat
+key 11 up
+key 14 up
+key 12 down                              # F3
+key 16 down                              # A3, with the C still held
+wait 500
+expect step 1                            # the next bar has not come round: the chord is held, not taken, not wrong
+wait 2000                                # the bar comes round, and the chord held through it counts
+expect step 2                            # I -> IV with C held: the common tone stays down
+expect goal 8
+key 7 up
+key 12 up
+key 16 up
+wait 4200                                # a chord a bar really is a bar of travel: the queue settles on it
+expect pos 8000
+expect settled 1
+# a wrong key holds the queue, but a chord is not painted whole: its unplayed note keeps the amber, the held ones are
+# green (0.5.26 - the step is not red, because which note is missing is what the player needs to see)
+tapkey 0                                 # F3's own key is not a tone of D3 G3 B3
+wait 100
+expect step 2
+expect mark 0
+tap SEL
+wait 100
+expect step 0
+expect mark 0
+# the loop wraps instead of ending: four bars played, and the first bar is the cursor's again
+press PLAY
+wait 20
+release PLAY
+# the chord is coloured by the hand (0.5.26): each note held is green, the one still owed amber, and letting a note go
+# takes its own note back to amber - so "do mi la" shows do and mi green and sol amber, and the miss is visible
+wait 200                                 # (the queue is settled on the first chord)
+fbdump chord_none.raw
+key 7 down                               # C3
+wait 80
+expect heldnotes 1
+fbdump chord_c.raw
+key 11 down                              # E3
+wait 80
+expect heldnotes 2
+fbdump chord_ce.raw
+key 11 up                                # (E3 let go before the chord completes)
+wait 80
+expect heldnotes 1
+fbdump chord_c_back.raw
+key 7 up
+wait 80
+expect heldnotes 0
+key 7 down                               # C3 E3 G3
+key 11 down
+key 14 down
+wait 400
+expect step 1
+key 11 up
+key 14 up
+key 12 down                              # C3 F3 A3
+key 16 down
+wait 2400                                # its bar comes round
+expect step 2
+key 7 up
+key 12 up
+key 16 up
+key 9 down                               # D3 G3 B3
+key 14 down
+key 18 down
+wait 2400
+expect step 3
+wait 700                                 # (the queue is travelling toward the fourth bar, three played)
+fbdump ring.raw                          # (tools/ring_check.py: nothing played may be drawn ahead of the cursor)
+key 9 up
+key 14 up
+key 18 up
+key 11 down                              # E3 G3 C4
+key 14 down
+key 19 down
+wait 2400
+key 11 up
+key 14 up
+key 19 up
+wait 100
+expect step 0                            # the fourth chord wraps to the first
+expect done 0                            # (a loop is not a round that ends)
+expect loop 1
+expect bar 0
+expect goal 16                           # the queue goes on into the next period, it does not jump back to slot 0
+expect settled 0
+# @case progs-ring
+# The second loop's first chord, played where the player meets it: the mark is drawn in the period the cursor stands
+# in, so a played step keeps its green there - the owner, on the device, saw it white from the first loop's wrap on.
+wait 4000                                # the queue comes up to the next period's first chord and stands there
+expect settled 1
+key 7 down                               # C3 E3 G3: taken where the player meets it, one period on
+key 11 down
+key 14 down
+wait 500                                 # (green, then the cursor goes on)
+expect step 1
+fbdump ring2.raw                         # (tools/ring_check.py: the played chord is green behind the cursor)
+key 7 up
+key 11 up
+key 14 up
+wait 100
+# OCT: the same progression an octave up - the left hand's part, read and practised by the right - and an octave down
+tap OCT+
+wait 100
+expect oct 1
+expect pitch0 60                         # C4, not C3
+expect cl 0                              # the lower staff takes the treble clef for it (decision 16)
+expect notes 4
+tap OCT-
+wait 100
+tap OCT-
+wait 100
+expect oct -1
+expect pitch0 36                         # C2
+expect cl 1                              # and back in the bass clef
+tap OCT+
+wait 100
+expect oct 0
+expect pitch0 48
+# @case progs-broken1
+# BROKEN 1: one octave with the third in it - 1 3 5 8 - one note a step, one note a beat
+turn K2 1
+wait 50
+expect shape 1
+expect notes 16
+expect pitch0 48
+expect pitch1 52
+expect pitch2 55
+expect pitch3 60
+expect bar 0
+# (the ring has been running since the second loop's chords, and K2 and OCT are changes of exercise: PLAY runs on
+# through them, 0.5.32)
+tapkey 7
+wait 700
+expect step 1
+tapkey 11                                 # (inside the second the queue travels: a broken figure's note is one a
+wait 300                                  #  beat, and the playing is the clock, as in a scale - it is taken now)
+expect step 2
+tapkey 14
+wait 300
+expect step 3
+expect wrongsteps 0                       # and no note of the figure on the way is judged wrong
+shot prog_broken1.png
+# An octave up that crosses middle C is written across the two staves: the figure's low root stays on the bass staff,
+# where a score writes it, instead of hanging two ledger lines under the treble (0.5.27, the owner on the canon)
+tap OCT+
+wait 100
+expect oct 1
+expect stf0 0                            # C4, the first root: the treble staff
+expect stf8 1                            # G3, the third bar's root: the bass staff
+expect pitch8 55                         # and still the same note, twelve semitones up
+shot prog_broken1_octup.png
+tap OCT-
+wait 100
+expect oct 0
+expect notes 16
+# @case progs-broken2
+# BROKEN 2: the travelling one, 1 5 8 10 8 5, the tenth on top
+turn K2 1
+wait 50
+expect shape 2
+expect notes 24
+expect pitch0 48
+expect pitch1 55
+expect pitch2 60
+expect pitch3 64                         # the tenth: sixteen semitones above the root
+expect bars 4
+wait 1100                                # (the modal of the block above has to clear before the shot)
+shot prog_broken2.png
+tap OCT-                                # its roots already fill the bass staff's room: the drill says so
+wait 100
+expect oct 0
+expect notes 24
+# the clock is the metronome's (decision 24): a chord in its window is taken, and the queue goes on
+tap SEQ
+wait 50
+expect metro 1
+tap SEL
+wait 100
+expect step 0
+turn K2 -2                               # BLOCK again: a chord a bar, four beats to the chord
+wait 50
+expect shape 0
+tap SEL
+wait 100
+press PLAY
+wait 20
+release PLAY
+wait 600                                 # the first chord has arrived at the cursor on the click
+metro beat
+key 7 down                               # C3 E3 G3, in the window
+key 11 down
+key 14 down
+wait 60
+expect step 1
+expect goal 4                            # the chord was taken on its click; the next one is a bar away
+key 7 up
+key 11 up
+key 14 up
+metro beat                               # a beat with the next chord still three away: it is not late, so not red
+metro beat
+wait 60
+expect mark 0
+tap SEQ
+wait 50
+expect metro 0
+# PRESET seeks along the loop: the step it lands on waits at the cursor, and the bar with it
+expect step 1                            # (the chord above took the first)
+turn PRESET 1
+wait 50
+expect step 2
+expect bar 2
+turn PRESET -2
+wait 50
+expect step 0
+expect bar 0
+# BROKEN 2's tenth cannot always be reached on the panel: a key whose lowest root is an E says so
+turn K2 2
+wait 50
+expect shape 2
+expect wide 0
+turn K1 9                                # nine notches up the circle from C: Eb, whose period's lowest root is an Eb
+wait 50
+expect root 3
+expect wide 1                            # the footer says NEEDS PIANO, and a piano of one's own plays it
+expect npiano 1                           # no Bluetooth piano is connected: the word is there (and blinks, 0.5.24)
+# a piano of one's own, connected over Bluetooth: the footer keeps quiet, because nothing is missing
+tap REC
+wait 800
+tap REC
+wait 600
+expect ble_dev 4
+expect piano 1
+expect npiano 0
+tap REC
+wait 200
+expect ble_dev 0
+expect piano 0
+expect npiano 1                           # it goes away, and the footer asks again
+turn K1 -9
+wait 50
+expect root 0
+expect wide 0
+expect shape 2                            # (K1 leaves the pattern where it was)
+# the same loop in another key: K1 walks the books' circle, and the whole period moves with it
+turn K1 1
+wait 50
+expect root 7                            # G
+expect notes 24
+expect bars 4
+turn K1 1
+wait 50
+expect root 2                            # D
+turn K1 -2
+wait 50
+expect root 0
+# the loop keeps its settings across a power cycle, as the drill's do
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+expect screen 0
+turn SELECT 2
+wait 50
+expect menu 2
+tap SEL
+wait 300
+expect screen 1
+expect kind 2
+expect prog 0
+expect shape 2
+expect root 0
+# M5's second pass: the chord above the treble staff, the octave, and a progression the player writes
+tap HOME
+wait 100
+expect screen 0
+expect menu 2                            # (the block above entered PROGRESSIONS, so the menu stands there)
+tap SEL
+wait 300
+expect kind 2
+expect prog 0
+turn K2 1                                # BLOCK again (the store had BROKEN 2)
+wait 50
+expect shape 0
+expect labels 2                          # C(I), F(IV): the chord and its degree, above the staves
+tap OCT+
+wait 100
+expect oct 1
+expect pitch0 60                         # the same progression an octave up, C4
+expect cl 0                              # written on the upper staff, where the treble clef already is
+fbdump label_up_guide.raw                # (its labels go below the bass staff: tools/label_check.py below)
+turn K4 3
+wait 100
+fbdump label_up_blind.raw
+turn K4 1
+wait 100
+expect help 0
+tap OCT-
+wait 100
+tap OCT-
+wait 100
+expect oct -1
+expect pitch0 36                         # and an octave down, C2
+expect cl 1
+tap OCT+
+wait 100
+expect oct 0
+expect pitch0 48
+# @case progs-own
+# MY OWN: a progression written bar by bar, on a grid of eight. PRESET walks the bars (the HUD and the message say
+# which), ALGORITHM writes the degree of that bar (1..7, then 0 = the end, then round again)
+turn SELECT 13                           # all thirteen named ones, then the player's own
+wait 100
+expect prog 13
+expect bars 4                            # it starts as I IV V I, and the grid has eight
+expect mine 0
+expect deg 1
+turn PRESET 1
+wait 100
+expect mine 1
+expect deg 4
+turn ALGO 1                              # 4 -> 5: I V ...
+wait 100
+expect deg 5
+expect mine 1                            # (an edit stays on the bar being written)
+turn PRESET 1
+wait 100
+expect mine 2
+expect deg 5
+turn ALGO 1                              # 5 -> 6: ... vi ...
+wait 100
+expect deg 6
+turn PRESET 2                            # on to the empty fifth slot
+wait 100
+expect mine 4
+expect deg 0
+turn ALGO 1                              # writing an empty slot extends the progression
+wait 100
+expect deg 1
+expect bars 5
+turn ALGO 6                              # the seventh degree: the key's own diminished triad
+wait 100
+expect deg 7
+turn ALGO 1                              # and round it goes: 7 -> the end (which empties this bar and the rest) ...
+wait 100
+expect deg 0
+expect bars 4
+turn ALGO 1                              # ... -> 1, and the bar is back
+wait 100
+expect deg 1
+expect bars 5
+turn PRESET 4                            # the grid is a ring of eight: 5 -> 8 -> 1
+wait 100
+expect mine 0
+expect deg 1
+# ARP is the mode: the same degrees, the key's own triads in either mode
+tap ARP
+wait 100
+expect minor 1
+expect bars 5
+expect labels 2
+tap ARP
+wait 100
+expect minor 0
+tap ARP
+wait 100
+expect minor 1                           # (minor for the shot and the SAVE below)
+wait 1100
+shot prog_mine.png
+# and it is kept: the store's fifth layout carries the degrees
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+turn SELECT 2
+wait 50
+tap SEL
+wait 300
+expect kind 2
+expect prog 13
+expect bars 5
+expect minor 1                           # the mode is kept with the degrees
+turn PRESET 1
+wait 100
+expect deg 5                             # i v vi ... as the bars were written
+turn PRESET 1
+wait 100
+expect deg 6
+# PRESET backwards off the first bar wraps to the eighth: the grid is a ring, as the ladder's gears are
+turn PRESET -3
+wait 100
+expect mine 7
+turn PRESET 1
+wait 100
+expect mine 0
+# @case gears
+# K3's ladder: the books' six speeds keep their places, and from 120 the rungs climb to 600 a minute (150 in
+# sixteenths, the top of the range conservatory students practise at)
+expect speed 5                           # 120, the gear the store kept
+turn K3 1
+wait 50
+expect speed 6
+turn K3 -1
+wait 50
+expect speed 5
+turn K3 -5
+wait 50
+expect speed 0                           # 60, where the ladder starts
+turn K3 -1
+wait 50
+expect speed 16                          # a notch below the bottom wraps to the top: 600 again
+turn K3 1
+wait 50
+expect speed 0
+# @case menu-enter
+# The menu is the way in: an octave carried in from another family that the exercise cannot hold comes back to the
+# frame rather than refusing the entry (the owner, 2026-11-17: a progression's BROKEN 1, HOME, SCALES, SEL would not
+# open the scale drill - a two-octave shape cannot be played an octave up)
+turn SELECT 1                            # the player's own -> I IV V I (the menu's next lap)
+wait 50
+expect prog 0
+turn K2 1                                # BROKEN 1
+wait 50
+expect shape 1
+tap OCT+
+wait 100
+expect oct 1
+tap HOME
+wait 100
+expect screen 0
+turn SELECT -2                           # (the menu stands on PROGRESSIONS) to SCALES
+wait 50
+expect menu 0
+tap SEL
+wait 300
+expect screen 1
+expect kind 0
+expect oct 0                             # the octave up did not fit: the menu's entry brought it back home
+expect shape 1                           # (the two-octave scale, at the frame's own octave)
+expect scale 0
+expect modal 1                           # "OCT 0" says why the register moved
+# @case ring-seam standalone
+# The ring's seam (0.5.27): a period that has been played keeps its green in the copy scrolling off behind the cursor.
+# The owner, at 600 a minute, played the descent down to Re - the period's last note - and saw the tonic the next
+# period begins with amber at the cursor while Mi and Re, green a frame before, were drawn white: the wrap cleared
+# every mark and the copy behind the cursor was drawn from the new, empty ones. The drill now hands the finished
+# period's marks to that copy (step.mark_prev) and the staff draws k = -1 from them.
+# The case owns its state: --case ring-seam runs it alone (a reboot is the device's power cycle, and the settings
+# below are absolute, not a knob's relative turn through whatever the case before left).
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+set root 0
+set scale 0
+set shape 0
+set oct 0
+set hand 0
+set help 0
+set speed 16                             # 600 a minute: the queue arrives on every step, one key a note
+set metro 0
+wait 50
+expect root 0                            # C major, right hand, at the keys 7..19
+expect hand 0
+expect shape 0                           # C D E F G A B C, then down to the second degree
+expect notes 14
+expect speed 16
+expect paused 1                          # a case starts stopped; PLAY is this case's own press
+tap PLAY
+wait 100
+expect paused 0
+tapkey 7
+wait 150
+expect step 1
+tapkey 9
+wait 150
+expect step 2
+tapkey 11
+wait 150
+expect step 3
+tapkey 12
+wait 150
+expect step 4
+tapkey 14
+wait 150
+expect step 5
+tapkey 16
+wait 150
+expect step 6
+tapkey 18
+wait 150
+expect step 7
+tapkey 19
+wait 150
+expect step 8
+tapkey 18
+wait 150
+expect step 9
+tapkey 16
+wait 150
+expect step 10
+tapkey 14
+wait 150
+expect step 11
+tapkey 12
+wait 150
+expect step 12
+tapkey 11
+wait 150
+expect step 13
+tapkey 9
+wait 150
+expect loop 1
+expect step 0                            # the tonic the next period begins with, amber at the cursor
+fbdump ring_seam.raw                    # (tools/ring_check.py: Mi and Re keep their green behind the cursor)
+# @case play-continuity standalone
+# A change of exercise is not a stop (0.5.32): K1's key, K2's shape, ALGORITHM's hand and SELECT's scale are turned
+# while the drill is running, and PLAY runs on from the new exercise's first note - the owner: "I don't want to press
+# PLAY again after every change". A change made while it stands still does not start it. The state this block assumes
+# is its own: --case play-continuity runs it alone.
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+set root 0
+set scale 0
+set shape 0
+set oct 0
+set hand 0
+set help 0
+set speed 16
+set metro 0
+wait 50
+expect root 0
+expect scale 0
+expect shape 0
+expect speed 16
+expect paused 1
+tap PLAY                                 # and it runs: the case turns every knob below under a running drill
+wait 100
+expect paused 0
+turn K1 1                                # C -> G
+wait 50
+expect root 7
+expect paused 0                          # still running
+expect step 0                            # but from the new exercise's first note
+expect notes 14
+expect pitch0 55                         # G major's one octave is G3..G4
+expect stf 1                             # G3 A3 B3 on the bass staff: the split (decision 54)
+expect stf3 0                            # and C4 up on the treble
+expect cl 1
+tapkey 2                                 # G3, the new exercise's first note, on the key it is written at
+wait 150
+expect step 1
+turn K2 1                                # 1 OCT -> 2 OCT
+wait 50
+expect shape 1
+expect paused 0
+expect step 0
+turn ALGO 1                              # the other hand: the same exercise, its chart
+wait 50
+expect hand 1
+expect paused 0
+expect finger 5                          # G major's left hand starts on 5 (5 4 3 2 1 3 2 1)
+# and stopping it is PLAY's own: a change made at rest leaves it at rest
+tap PLAY
+wait 100
+expect paused 1
+turn K1 -1                               # one notch down the majors' circle from G: C
+wait 50
+expect root 0
+expect paused 1
+expect step 0
+tap PLAY                                 # running again, and the scale changes under it
+wait 100
+expect paused 0
+turn SELECT 1                            # C major -> C minor (K1 -1 above took the key back to C)
+wait 50
+expect scale 1
+expect paused 0
+expect step 0
+# and under the metronome: the new exercise's first note is where its click starts
+tap SEQ
+wait 50
+expect metro 1
+turn K2 -1                               # 2 OCT -> 1 OCT, and the click comes round with it
+wait 50
+expect shape 0
+expect paused 0
+expect goal 0                            # the first note of the exercise the click is now counting
+tap SEQ
+wait 50
+expect metro 0
+# @case host-reboot standalone
+# The host's reboot is the device's power cycle for the app too (decision 56): app_init() alone laid the store's
+# settings over the app, but the screen's own statics, an open modal and the PLAY blink's clock survived a line that
+# said reboot - so a block that trusted it was reading the block before it. The negative control for this case is
+# APP_HOST_REBOOT commented out in app.h: the modal then survives, and this case fails.
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+tap GLO                                  # the FM-1's voice off: a setting that is not saved until SAVE
+wait 50
+expect modal 1
+expect sound 0
+reboot
+wait 100
+expect screen 0                          # the menu again
+expect modal 0                           # the message band did not survive the power cycle
+expect sound 1                           # nor did a setting that was never saved
+expect help 0                            # app_init laid the store's settings over the zeroed RAM
+# @case scale-flow standalone
+# Scale Flow (DRILL_FLOW): infinite sliding-window scale & sight-reading drills on the grand staff.
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+expect menu 3
+shot menu_flow.png
+tap SEL
+wait 300
+expect screen 1
+expect kind 3
+# the case owns its state: the entry reads the store's saved flash (a previous case's SAVE), so pin every
+# field the block asserts on to drill_defaults() rather than riding on whatever progs-own left behind
+set scale 0
+set root 0
+set hand 0
+set oct 0
+set flow_span 2
+set flow_pat 0
+set flow_strict 1
+set metro 0
+set sound 1
+set help 0
+wait 50
+expect notes 48
+expect finger 0
+expect flow_pat 0
+expect flow_span 2
+expect flow_strict 1
+expect stream_head 0
+expect wide 1
+expect npiano 1
+# connecting an external Bluetooth keyboard silences NEEDS PIANO
+tap REC
+wait 800
+tap REC
+wait 600
+expect piano 1
+expect npiano 0
+# strict MIDI pitch matching vs ENV ANY OCTAVE on C3 (MIDI 48) in RH 3 OCT SEQ 3
+set speed 16
+set flow_pat 2
+wait 50
+expect flow_pat 2
+expect pitch0 48
+expect stf0 1
+tap PLAY
+wait 100
+midi 90 3C 64                            # C4 (wrong octave for C3) -> mark 2, step stays 0
+wait 30
+midi 90 3C 00
+wait 20
+expect mark 2
+expect step 0
+midi 90 30 64                            # C3 (exact MIDI 48) -> step advances to 1
+wait 30
+midi 90 30 00
+wait 120
+expect step 1
+tap ENV                                  # toggle to ANY OCTAVE
+wait 50
+expect flow_strict 0
+midi 90 3E 64                            # D4 accepted for D3 (MIDI 50)
+wait 30
+midi 90 3E 00
+wait 120
+expect step 2
+tap ENV                                  # back to EXACT PITCH
+wait 50
+expect flow_strict 1
+# test OCT+/- reaching Treble Clef (C4..D6) in both RH and LH, ALGO hand clamping, PRESET span
+tap OCT+
+wait 50
+expect oct 1
+expect pitch0 60                         # C4: Treble Clef!
+expect stf0 0
+tap OCT+
+wait 50
+expect oct 1
+tap OCT-
+wait 50
+expect oct 0
+expect pitch0 48                         # C3
+tap OCT-
+wait 50
+expect oct -1
+expect pitch0 36                         # C2
+tap OCT-
+wait 50
+expect oct -1
+tap OCT+
+wait 50
+expect oct 0
+turn ALGO 1
+wait 50
+expect hand 1
+expect pitch0 36                         # LH 3 OCT OCT 0: C2..C5
+tap OCT+
+wait 50
+expect oct 1
+expect pitch0 48
+tap OCT+
+wait 50
+expect oct 2
+expect pitch0 60                         # LH can also climb into Treble Clef (C4..D6)!
+expect stf0 0
+turn ALGO -1
+wait 50
+expect hand 0
+expect oct 1                             # clamped smoothly from LH +2 to RH max +1 (C4..D6)
+expect pitch0 60
+tap OCT-
+wait 50
+expect oct 0
+turn PRESET 1                            # 3 OCT -> 1 OCT (wraps 2 -> 0)
+wait 50
+expect flow_span 0
+expect modal 1
+wait 1100
+expect pitch0 60                         # C4 (RH 1 OCT at OCT 0)
+# play 50 exact notes of SEQ 3 (C4..C5): proves 48-slot sliding window wraps cleanly and advances stream_head
+# Up anchors 0..5: CDE, DEF, EFG, FGA, GAB, ABC (18 notes); Down anchors 6..3: BAG, AGF, GFE, FED (12 notes); repeat!
+# Cycle = 30 notes -> 1 full cycle (30) + 18 up + 2 down = 50 notes
+# Group 0 (CDE): 60 62 64
+midi 90 3C 64
+wait 20
+midi 90 3C 00
+wait 100
+midi 90 3E 64
+wait 20
+midi 90 3E 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+# Group 1 (DEF): 62 64 65
+midi 90 3E 64
+wait 20
+midi 90 3E 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+# Group 2 (EFG): 64 65 67
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+# Group 3 (FGA): 65 67 69
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+# Group 4 (GAB): 67 69 71
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+# Group 5 (ABC): 69 71 72
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+midi 90 48 64
+wait 20
+midi 90 48 00
+wait 100
+# Down 6 (BAG): 71 69 67
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+# Down 5 (AGF): 69 67 65
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+# Down 4 (GFE): 67 65 64
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+# Down 3 (FED): 65 64 62 (now 30 steps played)
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 3E 64
+wait 20
+midi 90 3E 00
+wait 100
+# Cycle 2 Up 0..5 (18 notes -> 48 steps total!)
+midi 90 3C 64
+wait 20
+midi 90 3C 00
+wait 100
+midi 90 3E 64
+wait 20
+midi 90 3E 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 3E 64
+wait 20
+midi 90 3E 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 40 64
+wait 20
+midi 90 40 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 41 64
+wait 20
+midi 90 41 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 43 64
+wait 20
+midi 90 43 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 100
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+midi 90 48 64
+wait 20
+midi 90 48 00
+wait 100
+expect loop 1
+expect step 0
+expect stream_head 40
+# Play 2 more notes across the seam (49, 50 -> step 2, stream_head 42)
+midi 90 47 64
+wait 20
+midi 90 47 00
+wait 100
+midi 90 45 64
+wait 20
+midi 90 45 00
+wait 120
+expect loop 1
+expect step 2
+expect stream_head 42
+shot scale_flow.png
+# Save Scale Flow settings and verify across reboot
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+expect menu 3
+tap SEL
+wait 300
+expect screen 1
+expect kind 3
+expect flow_pat 2
+expect flow_span 0
+expect flow_strict 1
+# @case flow-oct-persist standalone
+# Owner bug 1+2: the register (oct) must survive a menu re-entry and a power cycle, and the store's validation
+# range must cover the ±3 register reach b1d3116 shipped. Before the fix, menu_enter clamped a saved oct=±2 back
+# to 0 on every re-entry (defeating b1d3116), and set_load's ±2 range made a saved oct=±3 - the B/Bb keys - fail
+# validation so set_defaults() wiped every user setting at the next boot.
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+tap SEL
+wait 300
+expect screen 1
+expect kind 3
+set scale 0
+set root 0
+set hand 1
+set oct 0
+set flow_span 2
+set flow_pat 0
+set speed 16
+wait 50
+expect hand 1
+expect flow_span 2
+expect oct 0
+# climb LH 3-OCT C to oct +2
+tap OCT+
+wait 50
+expect oct 1
+tap OCT+
+wait 50
+expect oct 2
+# HOME then SEL: re-entering the menu must keep oct 2 (bug 2's stale clamp dropped it to 0)
+tap HOME
+wait 100
+tap SEL
+wait 300
+expect screen 1
+expect oct 2
+# SAVE then power-cycle: oct 2 survives the boot
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+tap SEL
+wait 300
+expect screen 1
+expect oct 2
+expect root 0
+# the B key (root 11) reaches oct +3: only the widened set_load range keeps it. Before the fix the boot failed
+# validation and set_defaults() wiped the key and the register (and every other setting) with them
+set root 11
+set oct 3
+wait 50
+expect oct 3
+expect root 11
+tap SAVE
+wait 50
+expect dirty 0
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+tap SEL
+wait 300
+expect screen 1
+expect root 11
+expect oct 3
+expect flow_span 2
+expect hand 1
+# @case flow-interrupt-glide standalone
+# Owner bug 3: turning a knob mid-glide must not drag the new exercise toward the old queue's slot. Before the
+# fix, staff_set_score / staff_settle / staff_restart kept glide.on with the old glide.slot, so staff_frame
+# carried the rebuilt exercise's queue on toward where the previous one was heading. The queue must stand at the
+# new exercise's first note: goal 0, pos 0, settled, step 0, stream_head 0, still running.
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+tap SEL
+wait 300
+expect screen 1
+set scale 0
+set root 0
+set hand 0
+set oct 0
+set flow_span 2
+set flow_pat 2
+set speed 16
+set flow_seed 0
+set metro 0
+wait 50
+expect flow_pat 2
+expect pitch0 48
+expect paused 1
+tap PLAY
+wait 100
+expect paused 0
+# take the first note (C3=48): the queue now glides to the second - a note in flight
+midi 90 30 64
+wait 20
+midi 90 30 00
+wait 50
+expect step 1
+# mid-glide, turn the key: the new exercise stands at its own first note, still running
+turn K1 1
+wait 50
+expect root 7
+expect step 0
+expect stream_head 0
+expect paused 0
+expect goal 0
+expect pos 0
+expect settled 1
+# @case flow-melodic-descent standalone
+# Owner bug 4 (design §2): a melodic-minor downfold must run the full 1->b7->b6->5 without a mid-run reversal.
+# Before the fix, the melodic midline (b6/b7) only held while ascending (dir > 0), so a descent turned back at b6
+# instead of continuing to 5. From C, the descent C3 -> Bb2(b7) -> Ab2(b6) must continue to G2(5). The seed is
+# pinned with `set flow_seed` so the WANDER is bit-deterministic.
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+tap SEL
+wait 300
+expect screen 1
+set scale 3
+set root 0
+set hand 1
+set oct 0
+set flow_span 2
+set flow_pat 0
+set speed 16
+set flow_seed 2
+set metro 0
+wait 100
+expect scale 3
+expect root 0
+expect hand 1
+expect flow_pat 0
+expect flow_span 2
+expect oct 0
+expect notes 48
+expect wide 1
+# the lead-in, hand-derived: the run up to C3, then the downfold begins
+# 36 C2, 38 D2, 39 Eb2, 41 F2, 43 G2, 45 A2, 47 B2, 48 C3, 46 Bb2(b7), 44 Ab2(b6)
+expect pitch0 36
+expect pitch1 38
+expect pitch2 39
+expect pitch3 41
+expect pitch4 43
+expect pitch5 45
+expect pitch6 47
+expect pitch7 48
+expect pitch8 46
+expect pitch9 44
+tap PLAY
+wait 100
+# play the lead-in, notes 0..9
+midi 90 24 64
+wait 20
+midi 90 24 00
+wait 100
+midi 90 26 64
+wait 20
+midi 90 26 00
+wait 100
+midi 90 27 64
+wait 20
+midi 90 27 00
+wait 100
+midi 90 29 64
+wait 20
+midi 90 29 00
+wait 100
+midi 90 2B 64
+wait 20
+midi 90 2B 00
+wait 100
+midi 90 2D 64
+wait 20
+midi 90 2D 00
+wait 100
+midi 90 2F 64
+wait 20
+midi 90 2F 00
+wait 100
+midi 90 30 64
+wait 20
+midi 90 30 00
+wait 100
+midi 90 2E 64
+wait 20
+midi 90 2E 00
+wait 100
+midi 90 2C 64
+wait 20
+midi 90 2C 00
+wait 120
+expect step 10
+# the note after b6 (Ab2): the downfold must continue to 5 (G2=43). Before the fix the walk reversed at b6 - the
+# step then held B2 (47), the raised seventh the up-mapping gives at the b7 slot - and G2 was refused, so the
+# step would not advance past 10
+midi 90 2B 64
+wait 30
+midi 90 2B 00
+wait 120
+expect step 11
+
+# @case chord-id standalone
+# Chord ID names the notes the hand is holding, and re-names them on every press and release. C and G alone are an
+# interval and say nothing; E makes the major triad; lifting C and taking E in the bass writes the inversion. Adding
+# B and D makes maj7 then maj9 - a new chord, not the old one with notes added. The clef and the spelling are
+# preferences, and SAVE keeps them across a reboot.
+reboot
+turn SELECT 4
+wait 40
+expect menu 4
+tap SEL
+wait 100
+expect screen 2
+expect live 7
+expect chord_type 0
+expect chord_notes 0
+expect chord_view 0
+expect chord_staves 2
+shot chord_empty.png
+key 7 down
+wait 20
+key 14 down
+wait 40
+expect chord_type 0
+expect chord_notes 2
+key 11 down
+wait 40
+expect chord_type 1
+expect chord_root 0
+expect chord_bass 0
+expect chord_extra 0
+expect chord_notes 3
+shot chord_c.png
+key 7 up
+wait 40
+expect chord_type 0
+key 19 down
+wait 40
+expect chord_type 1
+expect chord_root 0
+expect chord_bass 4
+shot chord_inv.png
+key 11 up
+wait 40
+expect chord_type 0
+tap SEL
+wait 20
+key 7 down
+key 11 down
+key 14 down
+key 18 down
+wait 40
+expect chord_type 11
+expect chord_root 0
+expect chord_extra 0
+shot chord_maj7.png
+key 21 down
+wait 40
+expect chord_type 22
+expect chord_extra 0
+turn K1 1
+wait 40
+expect chord_clef 1
+expect chord_staves 1
+shot chord_one_staff.png
+turn K2 1
+wait 40
+expect chord_spell 1
+expect dirty 1
+tap SAVE
+wait 20
+expect dirty 0
+# the hand comes off the keys before the power cycle: a key left down lives on in the
+# platform's held mask across a reboot (the device's keys do not release themselves),
+# and the next block's first frame would strike it as a note - into this case's shots
+# and into any case after this one that presses the same key
+key 7 up
+key 11 up
+key 14 up
+key 18 up
+key 19 up
+key 21 up
+wait 40
+reboot
+wait 40
+turn SELECT 4
+tap SEL
+wait 100
+expect chord_clef 1
+expect chord_spell 1
+# an external keyboard takes the same path: F#3 A#3 C#4 in through MIDI is F# major
+midi 90 36 40
+midi 90 3A 40
+midi 90 3D 40
+wait 40
+expect chord_type 1
+expect chord_root 6
+expect chord_notes 3
+midi 80 36 00
+midi 80 3A 00
+midi 80 3D 00
+wait 40
+expect chord_type 0
+# AUTO puts a low chord on the bass staff of the grand staff, at the register it was played
+set chord_view 0
+wait 20
+midi 90 30 40
+midi 90 34 40
+midi 90 37 40
+wait 40
+expect chord_type 1
+expect chord_notes 3
+expect chord_staves 2
+shot chord_grand_bass.png
+midi 80 30 00
+midi 80 34 00
+midi 80 37 00
+wait 40
+expect chord_type 0
+tap HOME
+wait 40
+expect screen 0
+
+# @case judge-same-pc-release standalone
+# The panel's 27 keys carry two of every pitch class, and the pitch-class judge's held mask is derived from the
+# notes still down, never cleared bit by bit: letting F3 go while F4 is still down must not take the F bit out
+# from under the step (the release used to clear the class whole, and step_met failed on the note the hand never
+# left). The keydex port: held_recompute, the mask following held_n.
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+set scale 0
+set root 5                               # F major: the cursor's first note is F4, and F3 an octave below carries the same class
+set shape 0
+set oct 0
+set hand 0
+set kb 1                                 # pitch-class judging: the held mask is the judge's
+set speed 0
+set metro 0
+wait 50
+expect notes 14
+expect pitch0 65                         # F4 at the cursor
+expect paused 1
+tap PLAY
+wait 100
+expect paused 0
+key 12 down                              # F4 - the step's own note: taken, green, and dwelling
+wait 20
+expect mark 1
+key 0 down                               # F3 an octave below: the same class, held beside it
+wait 20
+key 0 up                                 # F3 let go; F4 is still down
+wait 80
+expect mark 1                            # the step keeps its green: the release did not undo the step
+expect heldnotes 1                       # F4 still holds the step's class (the bug cleared the class bit on F3's release)
+key 12 up
+wait 80
+expect heldnotes 0                       # and when the last F goes, so does the class
+# @case judge-same-pc-seam-carry standalone
+# The struck mask has the same shape as the held one, and the same fix: the step the cursor leaves keeps nothing
+# struck, derived from the notes struck since its step began - a note struck early for the next step keeps its
+# class even where the two steps share it across octaves. A two-octave climb's seam is where it shows: the
+# period ends on C6 and the next begins on C4 - the early C4 keeps its struck bit (the bug cleared the class
+# bit with the step just played, and the queue froze on the period's last note).
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+set scale 0
+set root 0
+set shape 2                             # SHAPE_2UP: C4 up to C6 - the seam's two notes are one class, two octaves apart
+set oct 0
+set hand 0
+set kb 1                                 # pitch-class judging: the struck mask is the judge's
+set speed 16                             # 600 a minute: the 60 ms dwell keeps the script's waits short
+set metro 0
+wait 50
+expect notes 15
+expect pitch0 60                         # C4 at the cursor; the period ends on C6, two octaves up
+expect wide 1                            # (C6 is past the panel's G5: in pitch-class mode any C takes it)
+expect paused 1
+tap PLAY
+wait 100
+expect paused 0
+tapkey 7                                 # C4
+wait 150
+tapkey 9                                 # D4
+wait 150
+tapkey 11                                # E4
+wait 150
+tapkey 12                                # F4
+wait 150
+tapkey 14                                # G4
+wait 150
+tapkey 16                                # A4
+wait 150
+tapkey 18                                # B4
+wait 150
+tapkey 19                                # C5
+wait 150
+tapkey 9                                 # D5, taken by D4's class
+wait 150
+tapkey 11                                # E5
+wait 150
+tapkey 12                                # F5
+wait 150
+tapkey 14                                # G5
+wait 150
+tapkey 16                                # A5
+wait 150
+tapkey 18                                # B5
+wait 150
+expect step 14                           # the cursor stands on C6, the period's last note, unplayed
+key 19 down                              # C5: the step's class - taken, green, dwelling
+wait 20
+key 7 down                               # C4 struck early: the next period's first note, held for the seam
+wait 20
+key 19 up                                # C5 let go; C4 is still down
+wait 250                                 # the dwell runs out, the seam turns, and the C still held takes the step
+expect loop 1
+expect step 1                            # the carried C took the seam's step without a re-strike
+key 7 up                                 # (and the hand comes off the C: a key left down lives on across a reboot)
+wait 40
+# @case flow-restart-reseed standalone
+# A FLOW restart does not carry on with the old stream: SEL sends the drill back to the first note of a fresh
+# stream (the app re-seeds on every SEL - "go: from the first note"), and the window is at its head again. The
+# contract that a restart re-seeds on its own - the restarted stream is the seed's stream again, not the tail a
+# slid window left behind - lives in drill_selftest's the_flow_restart, where drill_restart is called directly
+# (the app's SEL path rebuilds before it restarts, so the app surface cannot show the difference); this case
+# gates on it with "expect selftest 0" and shows the app half: the window slid, then SEL back to the head.
+reboot
+wait 100
+expect screen 0
+turn SELECT 3
+wait 50
+expect menu 3
+tap SEL
+wait 300
+expect screen 1
+expect kind 3
+# the case owns its state: the seed is pinned, so the notes below are this run's, not plat_ms()'s
+set scale 0
+set root 0
+set hand 0
+set oct 0
+set flow_span 2
+set flow_pat 0
+set flow_strict 1
+set flow_seed 12345
+set metro 0
+set speed 16
+wait 50
+expect stream_head 0
+expect pitch0 48                         # the seed's stream at its head, recorded before any restart
+expect pitch1 50
+expect pitch2 52
+expect pitch3 53
+selftest
+expect selftest 0                        # (the_flow_restart: a restart alone re-seeds the stream to its head)
+# play the stream forward: the window slides, and the old stream travels on behind the cursor
+tap PLAY
+wait 100
+expect paused 0
+midi 90 30 64                            # C3, and the seed's first ten notes in order
+midi 90 30 00
+wait 100
+midi 90 32 64
+midi 90 32 00
+wait 100
+midi 90 34 64
+midi 90 34 00
+wait 100
+midi 90 35 64
+midi 90 35 00
+wait 100
+midi 90 37 64
+midi 90 37 00
+wait 100
+midi 90 39 64
+midi 90 39 00
+wait 100
+midi 90 37 64
+midi 90 37 00
+wait 100
+midi 90 35 64
+midi 90 35 00
+wait 100
+midi 90 34 64
+midi 90 34 00
+wait 100
+midi 90 32 64
+midi 90 32 00
+wait 150
+expect stream_head >0                    # the window has slid: the old stream is not at its head any more
+# SEL: back to the first note - on a fresh stream, the window at its head again
+tap SEL
+wait 300
+expect step 0
+expect stream_head 0                     # not the old stream carried on: the head, again
+expect paused 1                          # (a restart settles the queue on the first step)
+# @case prog-sevenths standalone
+# The four progressions upgraded to sevenths (2026-12-10): CADENCE is ii7 V7 Imaj7 Imaj7 and the blues is eight bars
+# of dominant sevenths. BLOCK's first bar of each is a four-note chord, the numeral says maj7 where the quality is a
+# major seventh, and nothing else moved: the store, the patterns, the judge. The case owns its state: a fresh flash
+# enters PROGRESSIONS on I IV V I, and the pins below are absolute.
+reboot
+wait 100
+expect screen 0
+turn SELECT 2
+wait 50
+expect menu 2
+tap SEL
+wait 300
+expect screen 1
+expect kind 2
+set prog 0                            # a session's store may have walked the knob elsewhere: every pin absolute
+set root 0                            # C, and BLOCK at the frame's own octave
+set shape 0
+set oct 0
+wait 50
+expect prog 0                         # the store's default: I IV V I, whose first bar is a triad
+expect bars 4
+expect tones 3
+turn SELECT 4
+wait 50
+expect prog 4                            # CADENCE: ii7 V7 Imaj7 Imaj7
+expect bars 4
+expect tones 4                           # BLOCK's first bar is ii7: D F A C, four notes
+expect step 0
+expect bar 0
+turn SELECT 1
+wait 50
+expect prog 5                            # the blues: eight bars of dominant sevenths
+expect bars 8
+expect tones 4                           # and its first bar is I7: C E G Bb, four notes
+# @case scales-27 standalone
+# The 27-scale catalog (2026-12-10): SELECT walks the whole table - the church modes, the blues and bebop, the
+# symmetric and world scales - and every scale builds where it stands. The case owns its state: a fresh flash
+# enters SCALES on C major, and the pins below are absolute.
+reboot
+wait 100
+expect screen 0
+tap SEL
+wait 300
+expect screen 1
+expect kind 0
+set scale 0
+set root 0
+set shape 0
+set oct 0
+set hand 0
+wait 50
+expect scale 0
+expect notes 14                         # C major, one octave: the ring's two turns strike once each
+expect finger 1                         # the four book scales carry the printed chart
+turn SELECT 6
+wait 50
+expect scale 6                          # DORIAN: the first church mode
+expect notes 14                         # seven degrees, one octave: the same ring as the major's
+expect tones 1                          # one note a step, as every scale's step is
+expect finger 0                         # no printed chart past the four book scales: the digits stop with them
+expect first 60                         # the key is K1's: the tonic stays C
+turn SELECT 20
+wait 50
+expect scale 26                         # CHINESE ZHI: the last of the world scales
+expect notes 10                         # five degrees, one octave
+expect first 60                         # and the tonic is still C
+# and the whole table is sound: every scale, key and octave of the selftest, the flow generator and the drill's
+# own matrix, all of them green (the HUD's scale word is the table's short name, twelve bytes at most)
+selftest
+expect selftest 0

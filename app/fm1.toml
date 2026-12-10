@@ -1,0 +1,14 @@
+# The template's build settings (tools/build.py)
+name = "PERILCROSSER"          # APP_NAME is in app.h; this names the build's files
+id_prefix = "FM-1_70"          # package identity (each firmware its own): dev FM-1_7000, releases FM-1_70XXYYZZ
+usb_manufacturer = "PerilCrosser"
+usb_product = "PERILCROSSER FM-1"
+o2 = ["voice.c"]               # separate units compiled at -O2 (an app's DSP): the voice's per-sample loop
+words = "words.tsv"
+ble = true                     # Bluetooth MIDI (--no-ble builds without it)
+ble_central = true             # and the FM-1 connects to Bluetooth MIDI devices too
+# the site (tools/make_site.py, tools/publish_site.sh)
+tagline = "practice on the FM-1: the staff, the keys, and the hand"
+repo = "https://github.com/perilcrosser/perilcrosser-fm1"
+licence = "MPL-2.0"
+credits = "Built on fm1-base (Charles Vestal) and felucca-bsp (Leo Kuroshita, Hügelton Instruments). Staff glyphs from Bravura by Steinberg Media Technologies, SIL OFL 1.1."
